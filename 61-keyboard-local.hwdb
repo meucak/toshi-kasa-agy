@@ -1,0 +1,6 @@
+# Toshiba Satellite L735 physical touchpad toggle button:
+# - f2 (e072, EC touchpad-off) -> KEY_PROG1 (XF86Launch1) -> terminal + ssh kasa + agy + re-enable touchpad
+# - f1 (e071, EC touchpad-on)  -> KEY_F24 (ignored, avoids loop when re-enabling touchpad)
+evdev:atkbd:dmi:bvn*:bvr*:bd*:svnTOSHIBA:pnSATELLITEL735:*
+ KEYBOARD_KEY_f1=f24
+ KEYBOARD_KEY_f2=prog1

@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -u
+
+TP_SYS="/sys/devices/LNXSYSTM:00/LNXSYBUS:00/TOS1900:00/touchpad"
+
+unlock_touchpad() {
+    [ -w "$TP_SYS" ] || return 0
+    if [ "$(cat "$TP_SYS" 2>/dev/null || echo 1)" = "0" ]; then
+        printf "1\n" > "$TP_SYS" 2>/dev/null || true
+    fi
+    setsid -f bash -c '
+        tp="$1"
+        for delay in 0.12 0.23 0.45; do
+            sleep "$delay"
+            if [ -w "$tp" ] && [ "$(cat "$tp" 2>/dev/null || echo 1)" = "0" ]; then
+                printf "1\n" > "$tp" 2>/dev/null || true
+            fi
+        done
+    ' _ "$TP_SYS" </dev/null >/dev/null 2>&1
+}
+
+run_ssh_agy() {
+    local target="$1"
+    ssh -t \
+        -o LogLevel=ERROR \
+        -o ConnectTimeout=6 \
+        -o ConnectionAttempts=2 \
+        -o ServerAliveInterval=10 \
+        -o ServerAliveCountMax=3 \
+        -o GSSAPIAuthentication=no \
+        -o IdentitiesOnly=yes \
+        -i /home/toshi/.ssh/id_ed25519 \
+        "$target" \
+        'exec bash -ilc "/home/kasa/.local/bin/agy --dangerously-skip-permissions; exec bash -i"'
+}
+
+if [ "${1:-}" = "--inner" ] || [ "${TOSHI_KASA_AGY_INNER:-}" = "1" ]; then
+    unset TOSHI_KASA_AGY_INNER
+    echo "[toshi-kasa-agy] kasa'ya baglaniliyor..."
+
+    target="kasa-ts"
+    if [ -x /home/toshi/.local/bin/kasa-probe ] && /home/toshi/.local/bin/kasa-probe lan >/dev/null 2>&1; then
+        target="kasa-lan"
+    fi
+
+    run_ssh_agy "$target"
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo ""
+        echo "[toshi-kasa-agy] Baglanti kesildi/kurulamadi (kod: $rc). 2 sn sonra tekrar deneniyor ($target)..."
+        sleep 2
+        run_ssh_agy "$target"
+        rc=$?
+    fi
+    if [ "$rc" -ne 0 ]; then
+        echo ""
+        echo "[toshi-kasa-agy] kasa baglantisi kurulamadi (kod: $rc)."
+    fi
+    exec bash -i
+fi
+
+# Always unlock touchpad BEFORE debounce check so rapid presses never leave it stuck at 0
+unlock_touchpad
+
+LOCK="/tmp/toshi-kasa-agy.lock"
+STAMP="/tmp/toshi-kasa-agy.ts"
+exec 9>"$LOCK"
+flock -n 9 || exit 0
+
+now=$(date +%s%3N 2>/dev/null || echo 0)
+prev=0
+[ -f "$STAMP" ] && prev=$(cat "$STAMP" 2>/dev/null || echo 0)
+if [ "$now" != "0" ] && [ $((now - prev)) -lt 1200 ]; then
+    exec 9>&-
+    exit 0
+fi
+printf "%s\n" "$now" > "$STAMP"
+flock -u 9
+exec 9>&-
+
+export DISPLAY="${DISPLAY:-:0}"
+TOSHI_KASA_AGY_INNER=1 setsid -f /usr/bin/qterminal -e /home/toshi/.local/bin/toshi-kasa-agy --inner </dev/null >/dev/null 2>&1

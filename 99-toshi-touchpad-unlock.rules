@@ -1,0 +1,1 @@
+ACTION=="add|change|bind", SUBSYSTEM=="acpi", KERNEL=="TOS1900:00", RUN+="/bin/sh -c '[ -e /sys%p/touchpad ] && chown root:toshi /sys%p/touchpad && chmod 0664 /sys%p/touchpad && printf 1 > /sys%p/touchpad'"
